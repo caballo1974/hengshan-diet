@@ -12,6 +12,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { generateDailyMealPlans, mergeMenusByLatestMeal } from '@/engine/menuMatcher';
+import { StandardsNote } from '@/components/StandardsNote';
 import type {
   DietaryGuidance,
   FamilyMember,
@@ -428,6 +429,8 @@ export function TodayAdvisorView({
           </p>
         </div>
       </section>
+
+      <StandardsNote />
     </div>
   );
 }

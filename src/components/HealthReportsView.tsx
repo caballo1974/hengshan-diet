@@ -551,9 +551,9 @@ export function HealthReportsView({
       {/* Multi-Year Indicator Trends */}
       {guidance.trends.length > 0 && (
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif text-lg font-medium text-ink">历年核心指标变化趋势</h2>
-            <span className="text-xs text-ink-muted">浅绿底带表示参考正常区间</span>
+            <span className="text-xs text-ink-muted">浅绿底带为参考正常区间（优先采用报告原件标准）</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {guidance.trends.map((trend) => {

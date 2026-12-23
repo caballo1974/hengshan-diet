@@ -330,6 +330,10 @@ export function App() {
         )}
       </main>
 
+      <footer className="mx-auto max-w-6xl px-4 pb-6 pt-2 text-center text-xs text-ink-muted sm:px-6">
+        © 2026 小明和小丽 · 衡膳
+      </footer>
+
       {/* Mobile Bottom Navigation Bar (<= 768px) */}
       <nav
         aria-label="移动端底部导航"
