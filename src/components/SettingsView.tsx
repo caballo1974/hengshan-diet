@@ -224,9 +224,9 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-serif text-2xl font-medium text-ink">家庭成员、AI 模型与手机端同步设置</h1>
+        <h1 className="font-serif text-2xl font-medium text-ink">家庭成员与 AI 模型设置</h1>
         <p className="text-sm text-ink-secondary">
-          管理个人与家人禁忌标签、配置可选大模型识图接口、查看手机端局域网与 FRP 安全访问地址
+          管理个人与家人禁忌标签、配置可选大模型识图接口
         </p>
       </div>
 

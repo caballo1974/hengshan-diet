@@ -20,6 +20,25 @@ import { pruneExpiredMenus } from '@/engine/menuExpiry';
 import type { AppDatabase, ServerInfo } from '@/types/health';
 
 type TabKey = 'today' | 'menu' | 'reports' | 'settings';
+type FontScale = 'normal' | 'large' | 'xlarge';
+
+const FONT_SCALE_PX: Record<FontScale, string> = {
+  normal: '15px',
+  large: '17px',
+  xlarge: '19px',
+};
+
+const FONT_SCALE_LABEL: Record<FontScale, string> = {
+  normal: 'A',
+  large: 'A+',
+  xlarge: 'A++',
+};
+
+const NEXT_FONT_SCALE: Record<FontScale, FontScale> = {
+  normal: 'large',
+  large: 'xlarge',
+  xlarge: 'normal',
+};
 
 export function App() {
   const [tab, setTab] = useState<TabKey>('today');
@@ -32,6 +51,10 @@ export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('hd_theme') as 'light' | 'dark') || 'light';
   });
+  const [fontScale, setFontScale] = useState<FontScale>(() => {
+    const saved = localStorage.getItem('hd_font_scale');
+    return saved === 'large' || saved === 'xlarge' ? saved : 'normal';
+  });
   const [loading, setLoading] = useState(true);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -43,6 +66,11 @@ export function App() {
     else root.classList.remove('dark');
     localStorage.setItem('hd_theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = FONT_SCALE_PX[fontScale];
+    localStorage.setItem('hd_font_scale', fontScale);
+  }, [fontScale]);
 
   useEffect(() => {
     let mounted = true;
@@ -215,6 +243,16 @@ export function App() {
                 ))}
               </select>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setFontScale((s) => NEXT_FONT_SCALE[s])}
+              aria-label={`切换字号大小（当前 ${FONT_SCALE_LABEL[fontScale]}）`}
+              title={`切换字号（标准 / 大号 / 超大）`}
+              className="inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border border-border-hairline bg-surface px-2 font-mono text-xs font-semibold text-ink-secondary hover:text-ink"
+            >
+              {FONT_SCALE_LABEL[fontScale]}
+            </button>
 
             <button
               type="button"

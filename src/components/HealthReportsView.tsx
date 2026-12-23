@@ -18,7 +18,6 @@ import { PrivacyMaskCanvas } from '@/components/PrivacyMaskCanvas';
 import { TrendChart } from '@/components/TrendChart';
 import {
   evaluateReadingFlag,
-  FINDING_KEYWORD_RULES,
   findIndicatorDefinition,
   INDICATOR_CATALOG,
 } from '@/engine/indicators';
@@ -233,12 +232,6 @@ export function HealthReportsView({
     );
   };
 
-  const toggleFinding = (label: string) => {
-    setSummaryFindings((prev) =>
-      prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label],
-    );
-  };
-
   const handleSaveReport = async () => {
     if (draftReadings.length === 0 && summaryFindings.length === 0) {
       setErrorMsg('请至少录入 1 项体检指标或选择 1 项体检结论。');
@@ -409,7 +402,7 @@ export function HealthReportsView({
                     type="date"
                     value={examDate}
                     onChange={(e) => setExamDate(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border-hairline bg-surface px-2.5 font-mono text-xs text-ink"
+                    className="h-9 w-full min-w-0 max-w-full rounded-md border border-border-hairline bg-surface px-2.5 font-mono text-xs text-ink"
                   />
                 </div>
                 <div>
@@ -426,29 +419,22 @@ export function HealthReportsView({
                 </div>
               </div>
 
-              {/* Clinical Summary Findings Checkboxes */}
-              <div className="mt-3">
-                <div className="mb-1.5 text-xs text-ink-secondary">B超 / 总检重要结论标签（点击勾选）</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {FINDING_KEYWORD_RULES.map((rule) => {
-                    const active = summaryFindings.includes(rule.label);
-                    return (
-                      <button
-                        key={rule.label}
-                        type="button"
-                        onClick={() => toggleFinding(rule.label)}
-                        className={`min-h-[32px] rounded-md border px-2.5 text-xs font-medium transition-colors ${
-                          active
-                            ? 'border-accent bg-accent-soft text-accent'
-                            : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
-                        }`}
+              {/* Parsed Summary Findings (only shown when extracted from a report) */}
+              {summaryFindings.length > 0 && (
+                <div className="mt-3">
+                  <div className="mb-1.5 text-xs text-ink-secondary">已识别的报告结论</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {summaryFindings.map((label) => (
+                      <span
+                        key={label}
+                        className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-2.5 text-xs font-medium text-accent"
                       >
-                        {rule.label}
-                      </button>
-                    );
-                  })}
+                        {label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Manual Add Indicator */}
               <div className="mt-3 flex flex-wrap gap-2 border-t border-border-hairline pt-3">
