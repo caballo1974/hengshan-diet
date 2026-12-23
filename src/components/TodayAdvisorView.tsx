@@ -8,11 +8,13 @@ import {
   FileText,
   RefreshCw,
   ShieldAlert,
+  Smartphone,
   Sparkles,
   Utensils,
 } from 'lucide-react';
 import { generateDailyMealPlans, mergeMenusByLatestMeal } from '@/engine/menuMatcher';
 import { StandardsNote } from '@/components/StandardsNote';
+import { useShakeToRefresh } from '@/hooks/useShakeToRefresh';
 import type {
   DietaryGuidance,
   FamilyMember,
@@ -78,6 +80,7 @@ export function TodayAdvisorView({
 }: TodayAdvisorViewProps) {
   const [seedOffset, setSeedOffset] = useState(0);
   const [selectedDay, setSelectedDay] = useState<WeekdayLabel>(getTodayWeekdayLabel);
+  const shake = useShakeToRefresh(() => setSeedOffset((n) => n + 1));
 
   const { mergedMenu, sourceTitles } = useMemo(() => mergeMenusByLatestMeal(menus), [menus]);
 
@@ -213,9 +216,34 @@ export function TodayAdvisorView({
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 换一换
               </button>
+              {shake.supported && (
+                <button
+                  type="button"
+                  onClick={shake.toggleShake}
+                  aria-pressed={shake.enabled}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    shake.enabled
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                  {shake.enabled ? '摇一摇已开' : '摇一摇'}
+                </button>
+              )}
             </div>
           )}
         </div>
+
+        {shake.hint && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-lg border border-border-hairline bg-accent-soft px-3 py-1.5 text-xs text-accent"
+          >
+            {shake.hint}
+          </div>
+        )}
 
         {!mergedMenu || !activePlan ? (
           <div className="mt-4 rounded-lg border border-dashed border-border-strong bg-surface-subtle p-6 text-center">
