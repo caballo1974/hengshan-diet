@@ -98,6 +98,21 @@ export function TodayAdvisorView({
     return plans.find((p) => p.day === selectedDay) || plans[0];
   }, [plans, selectedDay]);
 
+  const todayLabel = getTodayWeekdayLabel();
+  const currentHour = new Date().getHours();
+
+  const visibleMeals = useMemo(() => {
+    if (!activePlan) return [];
+    if (activePlan.day !== todayLabel) return activePlan.meals;
+    return activePlan.meals.filter((m) => {
+      if (m.meal === '早餐' && currentHour >= 9) return false;
+      if (m.meal === '午餐' && currentHour >= 13) return false;
+      return true;
+    });
+  }, [activePlan, todayLabel, currentHour]);
+
+  const hiddenPastMealsCount = activePlan ? activePlan.meals.length - visibleMeals.length : 0;
+
   const memberReports = reports.filter((r) => r.memberId === member.id);
   const abnormalCount = guidance.trends.filter((t) => t.latest.flag !== 'normal').length;
 
@@ -191,14 +206,14 @@ export function TodayAdvisorView({
           </div>
 
           {mergedMenu && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-border-hairline bg-surface-subtle p-1">
                 {availableDays.map((day) => (
                   <button
                     key={day}
                     type="button"
                     onClick={() => setSelectedDay(day)}
-                    className={`min-h-[34px] whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors ${
+                    className={`min-h-[34px] flex-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors sm:flex-none ${
                       activePlan?.day === day
                         ? 'bg-surface text-ink shadow-xs border border-border-hairline'
                         : 'text-ink-secondary hover:text-ink'
@@ -208,29 +223,31 @@ export function TodayAdvisorView({
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setSeedOffset((n) => n + 1)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-subtle"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                换一换
-              </button>
-              {shake.supported && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={shake.toggleShake}
-                  aria-pressed={shake.enabled}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                    shake.enabled
-                      ? 'border-accent bg-accent-soft text-accent'
-                      : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
-                  }`}
+                  onClick={() => setSeedOffset((n) => n + 1)}
+                  className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-subtle sm:flex-none"
                 >
-                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                  {shake.enabled ? '摇一摇已开' : '摇一摇'}
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  换一换
                 </button>
-              )}
+                {shake.supported && (
+                  <button
+                    type="button"
+                    onClick={shake.toggleShake}
+                    aria-pressed={shake.enabled}
+                    className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors sm:flex-none ${
+                      shake.enabled
+                        ? 'border-accent bg-accent-soft text-accent'
+                        : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                    {shake.enabled ? '摇一摇已开' : '摇一摇'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -260,8 +277,22 @@ export function TodayAdvisorView({
             </button>
           </div>
         ) : (
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {activePlan.meals.map((mealPick) => (
+          <>
+            {hiddenPastMealsCount > 0 && (
+              <p className="mt-3 text-xs text-ink-muted">
+                已按当前时间自动隐藏今日已过时段餐次（9:00 后隐藏早餐，13:00 后隐藏午餐；切换其他星期可查看全天）。
+              </p>
+            )}
+            <div
+              className={`mt-4 grid gap-4 ${
+                visibleMeals.length === 1
+                  ? 'md:grid-cols-1 max-w-md'
+                  : visibleMeals.length === 2
+                    ? 'md:grid-cols-2'
+                    : 'md:grid-cols-3'
+              }`}
+            >
+              {visibleMeals.map((mealPick) => (
               <div
                 key={mealPick.meal}
                 className="flex flex-col rounded-lg border border-border-hairline bg-canvas p-4"
@@ -320,7 +351,8 @@ export function TodayAdvisorView({
                 </p>
               </div>
             ))}
-          </div>
+            </div>
+          </>
         )}
       </section>
 

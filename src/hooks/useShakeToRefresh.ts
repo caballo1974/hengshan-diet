@@ -55,11 +55,14 @@ export function useShakeToRefresh(onShake: () => void) {
       if (delta > SHAKE_DELTA_THRESHOLD && now - lastTriggerRef.current > SHAKE_COOLDOWN_MS) {
         lastTriggerRef.current = now;
         try {
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
           if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             navigator.vibrate(40);
           }
         } catch {
-          // ignore unsupported vibration API
+          // ignore unsupported APIs
         }
         onShakeRef.current();
         flashHint('已为你摇出新搭配');
