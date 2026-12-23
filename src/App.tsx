@@ -16,6 +16,7 @@ import { TodayAdvisorView } from '@/components/TodayAdvisorView';
 import { WeeklyMenuView } from '@/components/WeeklyMenuView';
 import { analyzeMemberHealth } from '@/engine/analyzer';
 import { buildDemoBundle } from '@/engine/demoData';
+import { pruneExpiredMenus } from '@/engine/menuExpiry';
 import type { AppDatabase, ServerInfo } from '@/types/health';
 
 type TabKey = 'today' | 'menu' | 'reports' | 'settings';
@@ -34,6 +35,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [prunedNotice, setPrunedNotice] = useState('');
 
   useEffect(() => {
     const root = document.documentElement;
@@ -46,14 +48,30 @@ export function App() {
     let mounted = true;
     api
       .bootstrap()
-      .then((res) => {
+      .then(async (res) => {
         if (!mounted) return;
-        setDb(res.db);
+        const { activeMenus, expiredMenus } = pruneExpiredMenus(res.db.menus);
+        let nextDb = res.db;
+        if (expiredMenus.length > 0) {
+          for (const em of expiredMenus) {
+            try {
+              const delRes = await api.deleteMenu(em.id);
+              nextDb = delRes.db;
+            } catch {
+              // ignore individual delete error
+            }
+          }
+          nextDb = { ...nextDb, menus: activeMenus };
+          if (mounted) {
+            setPrunedNotice(`已自动清理 ${expiredMenus.length} 份过期周菜单`);
+          }
+        }
+        setDb(nextDb);
         setServerInfo(res.serverInfo);
         setIsExternalPort(res.isExternalPort);
-        const firstId = res.db.members[0]?.id || '';
+        const firstId = nextDb.members[0]?.id || '';
         setActiveMemberId((prev) =>
-          res.db.members.some((m) => m.id === prev) ? prev : firstId,
+          nextDb.members.some((m) => m.id === prev) ? prev : firstId,
         );
       })
       .catch((err) => {
@@ -217,6 +235,18 @@ export function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         <IosInstallBanner />
+        {prunedNotice && (
+          <div className="mb-4 flex items-center justify-between rounded-lg border border-border-hairline bg-surface-subtle px-3.5 py-2 text-xs text-ink-secondary">
+            <span>{prunedNotice}</span>
+            <button
+              type="button"
+              onClick={() => setPrunedNotice('')}
+              className="font-medium text-ink hover:underline"
+            >
+              知道了
+            </button>
+          </div>
+        )}
         {tab === 'today' && (
           <TodayAdvisorView
             member={activeMember}

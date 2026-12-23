@@ -166,24 +166,29 @@ export function SettingsView({
     setMemberSavedMsg('成员档案已保存');
   };
 
-  const handleSaveAi = async () => {
+  const handleSaveAi = async (forceEnable = false) => {
     setAiStatusMsg('');
+    const hasUsableKey = aiProvider === 'ollama' || Boolean(aiKey.trim());
+    const nextEnabled = forceEnable || (aiEnabled ? true : hasUsableKey && aiKey !== '__KEEP__');
+    if (nextEnabled !== aiEnabled) {
+      setAiEnabled(nextEnabled);
+    }
     await onSaveAiConfig({
-      enabled: aiEnabled,
+      enabled: nextEnabled,
       provider: aiProvider,
       baseUrl: aiBaseUrl,
       model: aiModel,
       visionEnabled: true,
       apiKey: aiKey,
     });
-    setAiStatusMsg('大模型接口配置已保存');
+    setAiStatusMsg(nextEnabled ? '大模型接口配置已保存并启用' : '大模型接口配置已保存（未启用）');
   };
 
   const handleTestAi = async () => {
     setTestingAi(true);
     setAiStatusMsg('');
     try {
-      await handleSaveAi();
+      await handleSaveAi(true);
       await api.testAiConnection();
       setAiStatusMsg('连通性测试成功，模型接口响应正常。');
     } catch (err) {
@@ -503,7 +508,7 @@ export function SettingsView({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleSaveAi}
+            onClick={() => handleSaveAi()}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
           >
             保存模型配置
@@ -511,7 +516,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={handleTestAi}
-            disabled={testingAi || !aiEnabled}
+            disabled={testingAi || !aiModel.trim() || (aiProvider !== 'ollama' && !aiKey.trim())}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-surface-subtle disabled:opacity-50"
           >
             {testingAi ? '测试中...' : '测试连通性'}

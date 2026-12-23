@@ -13,6 +13,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { api, fileToBase64DataUrl, renderPdfPagesToDataUrls } from '@/api/client';
+import { detectDocumentKind, extractDocumentText } from '@/engine/documentExtractor';
 import { PrivacyMaskCanvas } from '@/components/PrivacyMaskCanvas';
 import { TrendChart } from '@/components/TrendChart';
 import {
@@ -95,33 +96,15 @@ export function HealthReportsView({
     const file = e.target.files?.[0];
     if (!file) return;
     setErrorMsg('');
-    setUploadStatus('正在读取并上传文件...');
+    setUploadStatus('正在本地读取并解析文件...');
 
     try {
-      const dataUrl = await fileToBase64DataUrl(file);
-      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      setSourceType(isPdf ? 'pdf' : 'image');
+      const docKind = detectDocumentKind(file);
+      if (docKind) {
+        setSourceType(docKind === 'pdf' ? 'pdf' : 'text');
+        const extracted = await extractDocumentText(file);
 
-      const uploaded = await api.uploadFile({
-        fileName: file.name,
-        mimeType: file.type,
-        base64Data: dataUrl,
-      });
-      setAttachmentUrl(uploaded.url);
-
-      if (isPdf) {
-        if (uploaded.extractedText && uploaded.extractedText.trim().length > 20) {
-          const cleanText = redactPiiText(uploaded.extractedText);
-          setRawText(cleanText);
-          const parsed = parseReportTextLocal(cleanText, member.gender);
-          setExamDate(parsed.examDate);
-          setSummaryFindings(parsed.summaryFindings);
-          setDraftReadings(parsed.readings);
-          setImageUrls([]);
-          setUploadStatus(
-            `已提取 PDF 文字（共 ${uploaded.pageCount} 页），自动匹配出 ${parsed.readings.length} 项核心指标。`,
-          );
-        } else {
+        if (docKind === 'pdf' && extracted.isScannedPdf) {
           setUploadStatus('检测到扫描版 PDF（无内嵌文字层），正在渲染页面图片...');
           const pageImages = await renderPdfPagesToDataUrls(file, 3);
           setImageUrls(pageImages);
@@ -129,12 +112,39 @@ export function HealthReportsView({
           setUploadStatus(
             `已渲染前 ${pageImages.length} 页为图片，可使用 AI 视觉识别或对照图片手动录入。`,
           );
+          return;
         }
-      } else {
-        setImageUrls([dataUrl]);
-        setMaskedImageUrl(dataUrl);
-        setUploadStatus('图片已上传，可点击开启隐私遮罩涂抹姓名/身份证后再调用 AI 识别，或直接对照下方手动录入。');
+
+        const cleanText = redactPiiText(extracted.text);
+        setRawText(cleanText);
+        const parsed = parseReportTextLocal(cleanText, member.gender);
+        setExamDate(parsed.examDate);
+        setSummaryFindings(parsed.summaryFindings);
+        setDraftReadings(parsed.readings);
+        setImageUrls([]);
+        const labelMap = {
+          pdf: `PDF（共 ${extracted.pageCount} 页）`,
+          excel: `Excel/CSV（共 ${extracted.pageCount} 个表）`,
+          docx: 'Word 文档',
+          text: '文本文件',
+        };
+        setUploadStatus(
+          `已离线提取 ${labelMap[docKind]} 文字，自动匹配出 ${parsed.readings.length} 项核心指标。`,
+        );
+        return;
       }
+
+      const dataUrl = await fileToBase64DataUrl(file);
+      setSourceType('image');
+      const uploaded = await api.uploadFile({
+        fileName: file.name,
+        mimeType: file.type,
+        base64Data: dataUrl,
+      });
+      setAttachmentUrl(uploaded.url);
+      setImageUrls([dataUrl]);
+      setMaskedImageUrl(dataUrl);
+      setUploadStatus('图片已上传，可点击开启隐私遮罩涂抹姓名/身份证后再调用 AI 识别，或直接对照下方手动录入。');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '文件处理失败');
       setUploadStatus('');
@@ -292,10 +302,10 @@ export function HealthReportsView({
               <div className="flex flex-wrap gap-2">
                 <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface-subtle px-3.5 text-sm font-medium text-ink hover:bg-border-hairline/40">
                   <Upload className="h-4 w-4 text-accent" aria-hidden="true" />
-                  上传 PDF / 图片报告
+                  上传 PDF / Excel / Word / 图片报告
                   <input
                     type="file"
-                    accept="application/pdf,image/*"
+                    accept="application/pdf,.pdf,.xlsx,.xls,.csv,.docx,.txt,image/*"
                     onChange={handleFileUpload}
                     className="sr-only"
                   />

@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
   Plus,
   Sparkles,
   Trash2,
@@ -12,6 +13,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { api, fileToBase64DataUrl } from '@/api/client';
+import { detectDocumentKind, extractDocumentText } from '@/engine/documentExtractor';
 import {
   compareMenuAcrossMembers,
   evaluateDishForMember,
@@ -98,9 +100,37 @@ export function WeeklyMenuView({
     return menus.find((m) => m.id === selectedMenuId) || mergedMenu || menus[0];
   }, [menus, selectedMenuId, mergedMenu]);
 
+  const handleDocumentSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    try {
+      const extracted = await extractDocumentText(file);
+      if (extracted.isScannedPdf) {
+        setErrorMsg(extracted.warning || '未检测到可选中文字，请上传图片并使用 AI 识别或粘贴文字。');
+        return;
+      }
+      setRawText(extracted.text);
+      const cleanName = file.name.replace(/\.[^.]+$/, '').trim();
+      const nextTitle = cleanName || menuTitle;
+      setMenuTitle(nextTitle);
+      const parsed = parseMenuTextLocal(extracted.text, nextTitle);
+      setDraftDishes(parsed.dishes);
+      if (parsed.dishes.length === 0) {
+        setErrorMsg('已提取文档内容，但未自动拆出菜品，请检查文字格式后点「本地文字解析」。');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '文档读取失败');
+    }
+  };
+
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (detectDocumentKind(file)) {
+      await handleDocumentSelect(e);
+      return;
+    }
     setErrorMsg('');
     try {
       const dataUrl = await fileToBase64DataUrl(file);
@@ -317,6 +347,16 @@ export function WeeklyMenuView({
                     <Upload className="h-4 w-4" aria-hidden="true" />
                     从相册/文件选择
                     <input type="file" accept="image/*" onChange={handleImageSelect} className="sr-only" />
+                  </label>
+                  <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-3.5 text-sm font-medium text-domain hover:bg-surface-subtle">
+                    <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                    导入 PDF/Excel/Word（免 API）
+                    <input
+                      type="file"
+                      accept=".pdf,.xlsx,.xls,.csv,.docx,.txt,application/pdf"
+                      onChange={handleDocumentSelect}
+                      className="sr-only"
+                    />
                   </label>
                 </div>
                 {imagePreview && (

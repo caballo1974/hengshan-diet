@@ -1,3 +1,4 @@
+import { pruneExpiredMenus } from '@/engine/menuExpiry';
 import { redactPiiText } from '@/engine/piiRedactor';
 import type {
   AiConfigView,
@@ -145,8 +146,14 @@ export const LOCAL_SERVER_INFO_STUB: ServerInfo = {
 };
 
 export function bootstrapLocal(): { db: AppDatabase; serverInfo: ServerInfo; isExternalPort: boolean } {
+  const stored = readStoredDb();
+  const { activeMenus, expiredMenus } = pruneExpiredMenus(stored.menus);
+  if (expiredMenus.length > 0) {
+    stored.menus = activeMenus;
+    writeStoredDb(stored);
+  }
   return {
-    db: toClientDb(readStoredDb()),
+    db: toClientDb(stored),
     serverInfo: LOCAL_SERVER_INFO_STUB,
     isExternalPort: false,
   };
