@@ -8,21 +8,58 @@ import {
   FileText,
   RefreshCw,
   ShieldAlert,
-  Smartphone,
+  SlidersHorizontal,
   Sparkles,
   Utensils,
 } from 'lucide-react';
-import { generateDailyMealPlans, mergeMenusByLatestMeal } from '@/engine/menuMatcher';
+import {
+  DEFAULT_MEAL_COMBO,
+  generateDailyMealPlans,
+  mergeMenusByLatestMeal,
+} from '@/engine/menuMatcher';
 import { StandardsNote } from '@/components/StandardsNote';
-import { useShakeToRefresh } from '@/hooks/useShakeToRefresh';
 import type {
   DietaryGuidance,
   FamilyMember,
   HealthReport,
+  MealComboConfig,
   TrafficLevel,
   WeekdayLabel,
   WeeklyMenu,
 } from '@/types/health';
+
+const COMBO_STORAGE_KEY = 'hd_meal_combo_v1';
+
+const COMBO_PRESETS: Array<{ label: string; config: MealComboConfig }> = [
+  { label: '1荤1素', config: { meat: 1, veg: 1, staple: 1, soup: 1 } },
+  { label: '2荤2素', config: { meat: 2, veg: 2, staple: 1, soup: 1 } },
+  { label: '3荤3素', config: { meat: 3, veg: 3, staple: 1, soup: 1 } },
+];
+
+function loadSavedCombo(): MealComboConfig {
+  try {
+    const raw = localStorage.getItem(COMBO_STORAGE_KEY);
+    if (!raw) return DEFAULT_MEAL_COMBO;
+    const p = JSON.parse(raw) as Partial<MealComboConfig>;
+    return {
+      meat: Math.min(4, Math.max(0, Number(p.meat ?? DEFAULT_MEAL_COMBO.meat))),
+      veg: Math.min(4, Math.max(0, Number(p.veg ?? DEFAULT_MEAL_COMBO.veg))),
+      staple: Math.min(2, Math.max(0, Number(p.staple ?? DEFAULT_MEAL_COMBO.staple))),
+      soup: Math.min(2, Math.max(0, Number(p.soup ?? DEFAULT_MEAL_COMBO.soup))),
+    };
+  } catch {
+    return DEFAULT_MEAL_COMBO;
+  }
+}
+
+function formatComboLabel(c: MealComboConfig): string {
+  const parts: string[] = [];
+  if (c.meat > 0) parts.push(`${c.meat}荤`);
+  if (c.veg > 0) parts.push(`${c.veg}素`);
+  if (c.staple > 0) parts.push(`${c.staple}主食`);
+  if (c.soup > 0) parts.push(`${c.soup}汤`);
+  return parts.length > 0 ? parts.join('') : '自定义搭配';
+}
 
 interface TodayAdvisorViewProps {
   member: FamilyMember;
@@ -80,14 +117,24 @@ export function TodayAdvisorView({
 }: TodayAdvisorViewProps) {
   const [seedOffset, setSeedOffset] = useState(0);
   const [selectedDay, setSelectedDay] = useState<WeekdayLabel>(getTodayWeekdayLabel);
-  const shake = useShakeToRefresh(() => setSeedOffset((n) => n + 1));
+  const [comboConfig, setComboConfig] = useState<MealComboConfig>(loadSavedCombo);
+  const [showComboEditor, setShowComboEditor] = useState(false);
+
+  const updateCombo = (next: MealComboConfig) => {
+    setComboConfig(next);
+    try {
+      localStorage.setItem(COMBO_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const { mergedMenu, sourceTitles } = useMemo(() => mergeMenusByLatestMeal(menus), [menus]);
 
   const plans = useMemo(() => {
     if (!mergedMenu) return [];
-    return generateDailyMealPlans(mergedMenu, member, guidance, seedOffset);
-  }, [mergedMenu, member, guidance, seedOffset]);
+    return generateDailyMealPlans(mergedMenu, member, guidance, seedOffset, comboConfig);
+  }, [mergedMenu, member, guidance, seedOffset, comboConfig]);
 
   const availableDays = useMemo(() => {
     return plans.map((p) => p.day).sort((a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b));
@@ -226,39 +273,87 @@ export function TodayAdvisorView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowComboEditor((v) => !v)}
+                  aria-expanded={showComboEditor}
+                  className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors sm:flex-none ${
+                    showComboEditor
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {formatComboLabel(comboConfig)}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSeedOffset((n) => n + 1)}
                   className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-subtle sm:flex-none"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   换一换
                 </button>
-                {shake.supported && (
-                  <button
-                    type="button"
-                    onClick={shake.toggleShake}
-                    aria-pressed={shake.enabled}
-                    className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors sm:flex-none ${
-                      shake.enabled
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-border-hairline bg-surface text-ink-secondary hover:text-ink'
-                    }`}
-                  >
-                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                    {shake.enabled ? '摇一摇已开' : '摇一摇'}
-                  </button>
-                )}
               </div>
             </div>
           )}
         </div>
 
-        {shake.hint && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-3 rounded-lg border border-border-hairline bg-accent-soft px-3 py-1.5 text-xs text-accent"
-          >
-            {shake.hint}
+        {showComboEditor && mergedMenu && (
+          <div className="mt-3 space-y-3 rounded-lg border border-border-hairline bg-surface-subtle p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-ink">午 / 晚餐搭配数量设置（早餐自动均衡搭配）</span>
+              <div className="flex flex-wrap gap-1.5">
+                {COMBO_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => updateCombo(preset.config)}
+                    className="min-h-[30px] rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-ink hover:bg-canvas"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {([
+                { key: 'meat', label: '荤菜', max: 4 },
+                { key: 'veg', label: '素菜', max: 4 },
+                { key: 'staple', label: '主食', max: 2 },
+                { key: 'soup', label: '汤品', max: 2 },
+              ] as const).map(({ key, label, max }) => (
+                <div
+                  key={key}
+                  className="flex items-center justify-between rounded-md border border-border-hairline bg-surface px-2.5 py-1.5"
+                >
+                  <span className="text-ink-secondary">{label}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label={`减少${label}`}
+                      onClick={() =>
+                        updateCombo({ ...comboConfig, [key]: Math.max(0, comboConfig[key] - 1) })
+                      }
+                      className="flex h-7 w-7 items-center justify-center rounded border border-border-hairline bg-canvas font-mono text-sm text-ink hover:bg-surface-subtle"
+                    >
+                      -
+                    </button>
+                    <span className="w-4 text-center font-mono font-semibold text-ink tabular-nums">
+                      {comboConfig[key]}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`增加${label}`}
+                      onClick={() =>
+                        updateCombo({ ...comboConfig, [key]: Math.min(max, comboConfig[key] + 1) })
+                      }
+                      className="flex h-7 w-7 items-center justify-center rounded border border-border-hairline bg-canvas font-mono text-sm text-ink hover:bg-surface-subtle"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

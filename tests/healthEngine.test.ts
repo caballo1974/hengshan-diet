@@ -5,6 +5,7 @@ import {
   compareMenuAcrossMembers,
   evaluateDishForMember,
   generateDailyMealPlans,
+  inferDishCategory,
   mergeMenusByLatestMeal,
   parseMenuTextLocal,
 } from '@/engine/menuMatcher';
@@ -212,5 +213,59 @@ describe('menuMatcher & family comparison', () => {
     expect(plans[0].meals[0].dishes.length).toBeGreaterThan(0);
     expect(plans[0].meals[1].dishes.length).toBeGreaterThan(0);
     expect(plans[0].meals[2].dishes.length).toBeGreaterThan(0);
+  });
+
+  it('correctly classifies tricky Chinese dish names without keyword collisions', () => {
+    expect(inferDishCategory('山药木耳肉片')).toBe('荤菜');
+    expect(inferDishCategory('鸡毛菜')).toBe('素菜');
+    expect(inferDishCategory('素鸡')).toBe('素菜');
+    expect(inferDishCategory('小米椒炒肉')).toBe('荤菜');
+    expect(inferDishCategory('鱼香茄子')).toBe('素菜');
+    expect(inferDishCategory('玉米')).toBe('主食');
+    expect(inferDishCategory('蒜花鸭血豆腐')).toBe('荤菜');
+    expect(inferDishCategory('牛蛙')).toBe('荤菜');
+  });
+
+  it('filters table header/price noise while preserving menu date range in title', () => {
+    const parsed = parseMenuTextLocal(
+      `世纪餐厅一周菜单（晚餐） （12月21日至12月25日）
+周一
+大荤  价格  小荤  价格
+蒜子烧鮰鱼  12  山药木耳肉片  4  鸡毛菜  2`,
+      '食堂菜单',
+    );
+    expect(parsed.detectedWeekLabel).toBe('12月21日至12月25日');
+    expect(parsed.title).toContain('12月21日至12月25日');
+    expect(parsed.dishes.map((d) => d.name)).toEqual(['蒜子烧鮰鱼', '山药木耳肉片', '鸡毛菜']);
+  });
+
+  it('supports custom 2-meat 2-veg combo configuration without duplicate dishes', () => {
+    const parsed = parseMenuTextLocal(
+      `周一
+午餐：清蒸鲈鱼、蚝油牛肉、沙姜鸡、蒜蓉西兰花、鸡毛菜、葱油冬瓜、杂粮饭、番茄蛋汤`,
+    );
+    const menu: WeeklyMenu = {
+      id: 'm-combo',
+      title: '测试菜单',
+      weekLabel: '本周',
+      sourceType: 'text',
+      dishes: parsed.dishes,
+      createdAt: '2026-12-21T00:00:00Z',
+    };
+    const guidance = analyzeMemberHealth(
+      { ...selfMember, goals: [] },
+      [],
+    );
+    const plans = generateDailyMealPlans(menu, { ...selfMember, goals: [] }, guidance, 0, {
+      meat: 2,
+      veg: 2,
+      staple: 0,
+      soup: 0,
+    });
+    const lunch = plans[0].meals.find((m) => m.meal === '午餐')!;
+    expect(lunch.summaryTitle).toBe('2荤 + 2素');
+    expect(lunch.dishes.filter((d) => d.role === '荤菜').length).toBe(2);
+    expect(lunch.dishes.filter((d) => d.role === '素菜').length).toBe(2);
+    expect(new Set(lunch.dishes.map((d) => d.dish.id)).size).toBe(4);
   });
 });

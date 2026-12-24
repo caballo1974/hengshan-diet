@@ -17,6 +17,7 @@ import { detectDocumentKind, extractDocumentText } from '@/engine/documentExtrac
 import {
   compareMenuAcrossMembers,
   evaluateDishForMember,
+  getEffectiveDishCategory,
   inferDishCategory,
   inferDishTags,
   mergeMenusByLatestMeal,
@@ -48,6 +49,7 @@ interface WeeklyMenuViewProps {
 
 const WEEKDAYS: WeekdayLabel[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日', '通用'];
 const MEALS: MealSlot[] = ['早餐', '午餐', '晚餐', '加餐'];
+const DISH_CATEGORIES: DishCategory[] = ['主食', '荤菜', '素菜', '汤粥', '饮品小食'];
 
 function levelBadge(level: TrafficLevel) {
   if (level === 'green') {
@@ -100,6 +102,17 @@ export function WeeklyMenuView({
     return menus.find((m) => m.id === selectedMenuId) || mergedMenu || menus[0];
   }, [menus, selectedMenuId, mergedMenu]);
 
+  const [detectedWeekLabel, setDetectedWeekLabel] = useState('');
+
+  const handleUpdateSavedDishCategory = async (dishId: string, nextCategory: DishCategory) => {
+    const owner = menus.find((m) => m.dishes.some((d) => d.id === dishId));
+    if (!owner) return;
+    const updatedDishes = owner.dishes.map((d) =>
+      d.id === dishId ? { ...d, category: nextCategory, manualCategory: true } : d,
+    );
+    await onSaveMenu({ ...owner, dishes: updatedDishes });
+  };
+
   const handleDocumentSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -113,8 +126,9 @@ export function WeeklyMenuView({
       setRawText(extracted.text);
       const cleanName = file.name.replace(/\.[^.]+$/, '').trim();
       const nextTitle = cleanName || menuTitle;
-      setMenuTitle(nextTitle);
       const parsed = parseMenuTextLocal(extracted.text, nextTitle);
+      setMenuTitle(parsed.title);
+      setDetectedWeekLabel(parsed.detectedWeekLabel || '');
       setDraftDishes(parsed.dishes);
       if (parsed.dishes.length === 0) {
         setErrorMsg('已提取文档内容，但未自动拆出菜品，请检查文字格式后点「本地文字解析」。');
@@ -154,6 +168,7 @@ export function WeeklyMenuView({
       return;
     }
     setMenuTitle(parsed.title);
+    setDetectedWeekLabel(parsed.detectedWeekLabel || '');
     setDraftDishes(parsed.dishes);
   };
 
@@ -232,7 +247,7 @@ export function WeeklyMenuView({
     try {
       const saved = await onSaveMenu({
         title: menuTitle.trim() || '本周菜单',
-        weekLabel: `${new Date().toISOString().slice(0, 10)} 导入`,
+        weekLabel: detectedWeekLabel || `${new Date().toISOString().slice(0, 10)} 导入`,
         sourceType: imagePreview ? 'image' : 'text',
         attachmentUrl: attachmentUrl || undefined,
         dishes: draftDishes,
@@ -240,6 +255,7 @@ export function WeeklyMenuView({
       setSelectedMenuId(saved.id);
       setDraftDishes([]);
       setRawText('');
+      setDetectedWeekLabel('');
       setImagePreview('');
       setAttachmentUrl('');
       setShowImporter(false);
@@ -479,9 +495,26 @@ export function WeeklyMenuView({
                       <div className="min-w-0 flex-1">
                         <span className="font-medium text-ink">{d.name}</span>
                         <span className="ml-2 text-ink-muted">
-                          {d.day} · {d.meal} · {d.category}
+                          {d.day} · {d.meal}
                         </span>
                       </div>
+                      <select
+                        aria-label={`${d.name} 分类`}
+                        value={d.category}
+                        onChange={(e) => {
+                          const nextCat = e.target.value as DishCategory;
+                          setDraftDishes((prev) =>
+                            prev.map((x) =>
+                              x.id === d.id ? { ...x, category: nextCat, manualCategory: true } : x,
+                            ),
+                          );
+                        }}
+                        className="h-7 rounded border border-border-hairline bg-canvas px-1.5 text-xs text-ink"
+                      >
+                        {DISH_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         aria-label={`移除 ${d.name}`}
@@ -679,8 +712,20 @@ export function WeeklyMenuView({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-semibold text-ink">{dish.name}</span>
                           <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-muted">
-                            {dish.day} · {dish.meal} · {dish.category}
+                            {dish.day} · {dish.meal}
                           </span>
+                          <select
+                            aria-label={`修改 ${dish.name} 分类`}
+                            value={getEffectiveDishCategory(dish)}
+                            onChange={(e) =>
+                              handleUpdateSavedDishCategory(dish.id, e.target.value as DishCategory)
+                            }
+                            className="h-6 rounded border border-border-hairline bg-surface px-1.5 text-xs text-ink-secondary hover:text-ink"
+                          >
+                            {DISH_CATEGORIES.map((c) => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
                           {evaluation.reasons[0]}

@@ -162,6 +162,7 @@ export interface MenuDish {
   meal: MealSlot;
   name: string;
   category: DishCategory;
+  manualCategory?: boolean;
   ingredients: string[];
   tags: string[];
 }
@@ -186,6 +187,13 @@ export interface DishEvaluation {
   reasons: string[];
   triggeredIndicators: string[];
   tips: string[];
+}
+
+export interface MealComboConfig {
+  meat: number;
+  veg: number;
+  staple: number;
+  soup: number;
 }
 
 export interface MealPick {

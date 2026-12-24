@@ -5,6 +5,7 @@ import type {
   DishEvaluation,
   FamilyMember,
   HealthReport,
+  MealComboConfig,
   MealPick,
   MealSlot,
   MenuDish,
@@ -13,6 +14,13 @@ import type {
   WeekdayLabel,
   WeeklyMenu,
 } from '@/types/health';
+
+export const DEFAULT_MEAL_COMBO: MealComboConfig = {
+  meat: 1,
+  veg: 1,
+  staple: 1,
+  soup: 1,
+};
 import { analyzeMemberHealth } from '@/engine/analyzer';
 
 const WEEKDAYS: WeekdayLabel[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日', '通用'];
@@ -42,22 +50,52 @@ function detectMealSlot(line: string): MealSlot | null {
 }
 
 export function inferDishCategory(name: string): DishCategory {
-  if (/^(?:辣酱|辣椒酱|香油|醋|酱油|蒜泥|蘸料|老干妈|小料)$/.test(name.trim())) {
+  const n = name.trim();
+  // 1. Condiments & drinks/desserts first
+  if (/^(?:辣酱|辣椒酱|香油|醋|酱油|蒜泥|蘸料|老干妈|小料|价格)$/.test(n)) {
     return '饮品小食';
   }
-  if (/蛋糕|甜甜圈|蛋挞|榴莲酥|千层|曲奇|饼干|布丁|甜品|奶茶|可乐|果汁|酸奶|牛奶|咖啡|豆浆|水果/.test(name)) {
+  if (/蛋糕|甜甜圈|蛋挞|榴莲酥|千层|曲奇|饼干|布丁|甜品|奶茶|可乐|果汁|酸奶|牛奶|咖啡|豆浆|水果/.test(n)) {
     return '饮品小食';
   }
-  if (/米饭|杂粮饭|糙米|紫米|面条|挂面|拌面|拉面|刀削面|泡面|土豆粉|馒头|花卷|刀切|菜包|肉包|大包|小笼包|生煎包|水煎包|叉烧包|豆沙包|黑洋酥包|菠萝包|牛角包|餐包|灌汤包|奶黄包|包子|饺子|馄饨|混沌|锅贴|炒饭|盖饭|米粉|河粉|鸡蛋饼|油条|油饼|南瓜饼|烧饼|手抓饼|饼|玉米|红薯|紫薯|山药|吐司|面包|三明治|饭团|糯米糕|轻食套餐|套餐/.test(name)) {
+
+  // 2. Strip misleading vegetable/spice/mock-meat substrings before checking meat/soup/staple
+  const cleaned = n
+    .replace(/素鸡|素鸭|素肉|素火腿|素肠|素丸|素鱼|素虾/g, '')
+    .replace(/鱼香|鸡毛菜|鸭梨|鸡头米|虎皮青椒|蚂蚁上树/g, '')
+    .replace(/小米椒|野山椒|泡椒|红枣/g, '');
+
+  const meatPattern =
+    /肉|鸡|鸭|鹅|牛|羊|排骨|猪|鱼|虾|蟹|贝|蛤|蛎|鳗|鱿|墨鱼|章鱼|海参|干贝|鲍鱼|肝|肠|肚|肾|脑|血|毛血旺|牛蛙|田鸡|狮子头|腊|火腿|培根|丸|扣肉|东坡|肉糜|肉末|肉丝|肉片|五花|里脊|叉烧|蹄膀|蛋/;
+
+  // 3. Explicit staple / standalone combo meals
+  if (/米饭|杂粮饭|糙米|紫米|面条|挂面|拌面|拉面|刀削面|泡面|土豆粉|馒头|花卷|刀切|菜包|肉包|大包|小笼包|生煎包|水煎包|叉烧包|豆沙包|黑洋酥包|菠萝包|牛角包|餐包|灌汤包|奶黄包|包子|饺子|馄饨|混沌|锅贴|炒饭|盖饭|拌饭|米粉|河粉|鸡蛋饼|油条|油饼|南瓜饼|烧饼|手抓饼|煎饼|吐司|面包|三明治|饭团|糯米糕|轻食套餐|套餐/.test(cleaned)) {
     return '主食';
   }
-  if (/汤|粥|羹|银耳|绿豆|小米|八宝|老鸭煲|排骨煲/.test(name)) {
+
+  // 4. Soup / porridge (checked after removing 小米椒!)
+  if (/汤|粥|羹|银耳|绿豆|小米|八宝|老鸭煲|排骨煲/.test(cleaned)) {
     return '汤粥';
   }
-  if (/肉|鸡|鸭|鹅|牛|羊|排骨|猪|鱼|虾|蟹|贝|蛤|蛎|鳗|鱿|肝|肠|肚|肾|脑|蛋|火腿|香肠|烤肠|培根|腊|丸|扣肉|东坡/.test(name)) {
+
+  // 5. Real meat / seafood / egg (so 山药木耳肉片 / 玉米炒虾仁 / 小米椒炒肉 correctly become 荤菜!)
+  if (meatPattern.test(cleaned)) {
     return '荤菜';
   }
+
+  // 6. Plain staple root/grain vegetables only when NOT stir-fried with other veggies
+  if (/^(?:蒸|煮|烤)?(?:玉米|红薯|紫薯|山药|芋头|贝贝南瓜|南瓜)$/.test(cleaned)) {
+    return '主食';
+  }
+  if (/饼/.test(cleaned) && !/鱼饼|豆饼|虾饼|肉饼/.test(cleaned)) {
+    return '主食';
+  }
+
   return '素菜';
+}
+
+export function getEffectiveDishCategory(dish: MenuDish): DishCategory {
+  return dish.manualCategory ? dish.category : inferDishCategory(dish.name);
 }
 
 function isCondimentDish(name: string): boolean {
@@ -105,11 +143,23 @@ export function inferDishTags(name: string, ingredients: string[] = []): string[
   return Array.from(tags);
 }
 
+const MENU_NOISE_TOKEN_RE =
+  /^(?:价格|单价|金额|菜名|菜品|名称|备注|大荤|小荤|半荤|全荤|荤菜|素菜|热菜|凉菜|汤羹|汤品|汤粥|主食|配菜|点心|饮品|早餐|午餐|中餐|晚餐|早点|加餐|合计|小计|序号|\d+(?:\.\d+)?元?|[¥￥]\d+(?:\.\d+)?)$/;
+
+function extractDateRangeLabel(text: string): string {
+  const m = text.match(
+    /(?:20\d{2}\s*[-/.年]\s*)?\d{1,2}\s*[-/.月]\s*\d{1,2}\s*日?\s*(?:至|到|~|—|-|–)\s*(?:20\d{2}\s*[-/.年]\s*)?(?:\d{1,2}\s*[-/.月]\s*)?\d{1,2}\s*日?/,
+  );
+  return m ? m[0].trim() : '';
+}
+
 export function parseMenuTextLocal(
   rawText: string,
   titleHint = '本周菜单',
-): { title: string; dishes: MenuDish[] } {
-  const lines = String(rawText || '').split(/\r?\n/);
+): { title: string; detectedWeekLabel?: string; dishes: MenuDish[] } {
+  const fullText = String(rawText || '');
+  const detectedWeekLabel = extractDateRangeLabel(fullText);
+  const lines = fullText.split(/\r?\n/);
   let currentDay: WeekdayLabel = '通用';
   let currentMeal: MealSlot = '午餐';
   const dishes: MenuDish[] = [];
@@ -118,6 +168,13 @@ export function parseMenuTextLocal(
   for (const rawLine of lines) {
     let line = rawLine.trim();
     if (!line) continue;
+
+    // Skip pure menu header / title lines (dates are already captured in detectedWeekLabel)
+    if (/(?:一周菜单|本周菜单|周食谱|餐厅.*菜单|食堂.*菜单)/.test(line)) {
+      const mealFromHeader = detectMealSlot(line);
+      if (mealFromHeader) currentMeal = mealFromHeader;
+      continue;
+    }
 
     const detectedDay = detectWeekday(line);
     if (detectedDay) {
@@ -132,12 +189,17 @@ export function parseMenuTextLocal(
     if (!line) continue;
 
     // Strip category prefixes like "荤菜：" "素菜："
-    line = line.replace(/^(?:主食|荤菜|大荤|小荤|素菜|半荤|汤品|汤粥|配菜|凉菜|热菜)\s*[：:]\s*/g, '');
+    line = line.replace(/^(?:主食|荤菜|大荤|小荤|素菜|半荤|汤品|汤羹|汤粥|配菜|凉菜|热菜)\s*[：:]\s*/g, '');
 
     const parts = line
       .split(/[、，,;/|｜\t]+|\s{2,}/)
       .map((s) => s.replace(/^\d+[.、)\s]+/, '').trim())
-      .filter((s) => s.length >= 2 && s.length <= 24);
+      .filter((s) => {
+        if (s.length < 2 || s.length > 24) return false;
+        if (MENU_NOISE_TOKEN_RE.test(s)) return false;
+        if (/^[（(]?[\d月日年./~至到—–\s-]+[）)]?$/.test(s)) return false;
+        return true;
+      });
 
     for (const part of parts) {
       const dedupKey = `${currentDay}__${currentMeal}__${part}`;
@@ -157,8 +219,15 @@ export function parseMenuTextLocal(
     }
   }
 
+  const baseTitle = titleHint.trim() || '本周菜单';
+  const finalTitle =
+    detectedWeekLabel && !baseTitle.includes(detectedWeekLabel)
+      ? `${baseTitle}（${detectedWeekLabel}）`
+      : baseTitle;
+
   return {
-    title: titleHint.trim() || '本周菜单',
+    title: finalTitle,
+    detectedWeekLabel: detectedWeekLabel || undefined,
     dishes,
   };
 }
@@ -361,6 +430,7 @@ export function generateDailyMealPlans(
   member: FamilyMember,
   guidance: DietaryGuidance,
   seedOffset = 0,
+  comboConfig: MealComboConfig = DEFAULT_MEAL_COMBO,
 ): DayMealPlan[] {
   const evalById = new Map<string, DishEvaluation>();
   for (const d of menu.dishes) {
@@ -389,7 +459,7 @@ export function generateDailyMealPlans(
         .filter((d) => !isCondimentDish(d.name))
         .map((dish) => ({
           dish,
-          effCat: inferDishCategory(dish.name),
+          effCat: getEffectiveDishCategory(dish),
           evaluation: evalById.get(dish.id)!,
         }))
         .filter((x) => x.evaluation.level !== 'red')
@@ -397,38 +467,47 @@ export function generateDailyMealPlans(
 
       const picks: Array<{ dish: MenuDish; evaluation: DishEvaluation; role?: string }> = [];
       const notPicked = (x: { dish: MenuDish }) => !picks.some((p) => p.dish.id === x.dish.id);
+      const pickMultipleFrom = (
+        predicate: (x: { dish: MenuDish; effCat: DishCategory; evaluation: DishEvaluation }) => boolean,
+        role: string,
+        count: number,
+        priority?: (x: { dish: MenuDish; effCat: DishCategory; evaluation: DishEvaluation }) => number,
+      ): number => {
+        if (count <= 0) return 0;
+        let pickedCount = 0;
+        for (let i = 0; i < count; i++) {
+          const pool = slotItems
+            .filter((x) => notPicked(x) && predicate(x))
+            .sort((a, b) => {
+              const pa = priority ? priority(a) : 0;
+              const pb = priority ? priority(b) : 0;
+              if (pa !== pb) return pb - pa;
+              return b.evaluation.score - a.evaluation.score;
+            });
+          if (pool.length === 0) break;
+          const windowSize = Math.min(Math.max(3, count + 1), pool.length);
+          const chosen = pool[(seedOffset + i) % windowSize];
+          picks.push({ dish: chosen.dish, evaluation: chosen.evaluation, role });
+          pickedCount++;
+        }
+        return pickedCount;
+      };
       const pickFrom = (
         predicate: (x: { dish: MenuDish; effCat: DishCategory; evaluation: DishEvaluation }) => boolean,
         role: string,
         priority?: (x: { dish: MenuDish; effCat: DishCategory; evaluation: DishEvaluation }) => number,
-      ) => {
-        const pool = slotItems
-          .filter((x) => notPicked(x) && predicate(x))
-          .sort((a, b) => {
-            const pa = priority ? priority(a) : 0;
-            const pb = priority ? priority(b) : 0;
-            if (pa !== pb) return pb - pa;
-            return b.evaluation.score - a.evaluation.score;
-          });
-        if (pool.length === 0) return false;
-        const topSlice = pool.slice(0, Math.min(3, pool.length));
-        const chosen = topSlice[seedOffset % topSlice.length];
-        picks.push({ dish: chosen.dish, evaluation: chosen.evaluation, role });
-        return true;
-      };
+      ) => pickMultipleFrom(predicate, role, 1, priority) > 0;
 
       let summaryTitle = '';
       let extraNote = '';
 
       if (meal === '早餐') {
         summaryTitle = '主食 + 优质蛋白 + 奶豆/蔬果';
-        // 1. Staple (prefer whole grain / corn / sweet potato / whole-wheat bun, avoid fried)
         pickFrom(
           (x) => x.effCat === '主食' && !/油条|油饼|锅贴|糯米糕|黑洋酥|豆沙/.test(x.dish.name),
           '主食',
           (x) => (/全麦|玉米|红薯|紫薯|杂粮|燕麦/.test(x.dish.name) ? 20 : 0),
         );
-        // 2. Protein (prefer boiled egg / tea egg / steamed egg / poached egg / lean meat)
         pickFrom(
           (x) =>
             isEggOrDairyProtein(x.dish.name) &&
@@ -441,7 +520,6 @@ export function generateDailyMealPlans(
             (x) => x.effCat === '荤菜' && !/烤肠|咸蛋|咸菜/.test(x.dish.name),
             '优质蛋白',
           );
-        // 3. Drink / Dairy / Veggie (prefer milk / soy milk / fresh greens, avoid white porridge)
         pickFrom(
           (x) => isCleanDrinkOrDairy(x.dish.name),
           '奶豆饮品',
@@ -456,11 +534,19 @@ export function generateDailyMealPlans(
             '杂粮汤粥',
           );
       } else {
-        // Check if rotating into a standalone balanced combo meal (e.g., 轻食套餐)
+        const parts: string[] = [];
+        if (comboConfig.meat > 0) parts.push(`${comboConfig.meat}荤`);
+        if (comboConfig.veg > 0) parts.push(`${comboConfig.veg}素`);
+        if (comboConfig.staple > 0) parts.push(`${comboConfig.staple}主食`);
+        if (comboConfig.soup > 0) parts.push(`${comboConfig.soup}汤`);
+        summaryTitle = parts.length > 0 ? parts.join(' + ') : '自定义搭配';
+
+        const isDefaultSingle =
+          comboConfig.meat === 1 && comboConfig.veg === 1 && comboConfig.staple <= 1 && comboConfig.soup <= 1;
         const standaloneLight = slotItems.filter(
           (x) => /轻食套餐/.test(x.dish.name) && x.evaluation.level === 'green',
         );
-        const useStandalone = standaloneLight.length > 0 && seedOffset % 4 === 3;
+        const useStandalone = isDefaultSingle && standaloneLight.length > 0 && seedOffset % 4 === 3;
 
         if (useStandalone) {
           summaryTitle = '轻食完整套餐 + 配菜/清汤';
@@ -470,40 +556,43 @@ export function generateDailyMealPlans(
           pickFrom((x) => x.effCat === '汤粥' && !/浓汤|老火/.test(x.dish.name), '汤品');
           extraNote = '已选择完整轻食套餐，避免再叠加额外大荤';
         } else {
-          summaryTitle = '荤菜 + 素菜 + 汤品/主食';
-          // 1. Entree protein (exclude standalone sets/noodles/rice bowls and pickles)
-          pickFrom(
+          const gotMeat = pickMultipleFrom(
             (x) => x.effCat === '荤菜' && !isStandaloneComboDish(x.dish.name) && !/咸菜|红油|烤鸡架/.test(x.dish.name),
             '荤菜',
+            comboConfig.meat,
             (x) => (/蒸|白灼|虾|鱼|鸡胸|牛肉|瘦/.test(x.dish.name) ? 15 : 0),
           );
-          // 2. Vegetable (exclude condiments/pickles)
-          pickFrom(
+          const gotVeg = pickMultipleFrom(
             (x) => x.effCat === '素菜' && !isStandaloneComboDish(x.dish.name) && !/咸菜|酸辣海带/.test(x.dish.name),
             '素菜',
+            comboConfig.veg,
             (x) => (/西兰花|冬瓜|白菜|菠菜|青菜|太湖菜|时蔬|木耳|豆腐|炒素/.test(x.dish.name) ? 15 : 0),
           );
-          // 3. Plain soup or pure staple (NEVER stack another meat set meal!)
-          const gotSoupOrStaple =
-            pickFrom(
-              (x) =>
-                x.effCat === '主食' &&
-                !isStandaloneComboDish(x.dish.name) &&
-                !/拌饭|盖饭|炒饭|面|粉|包|油条/.test(x.dish.name),
-              '主食',
-              (x) => (/杂粮|糙米|紫米|燕麦/.test(x.dish.name) ? 20 : 0),
-            ) ||
-            pickFrom(
-              (x) => x.effCat === '汤粥' && !isPureCarbPorridge(x.dish.name),
-              '汤品',
-              (x) => (/豆腐|冬瓜|紫菜|蛋汤|蔬菜|罗宋/.test(x.dish.name) ? 15 : 0),
-            );
-          if (!gotSoupOrStaple) {
-            pickFrom((x) => x.effCat === '素菜' && !isStandaloneComboDish(x.dish.name), '配菜');
-          }
-          const hasStaple = picks.some((p) => p.role === '主食');
-          if (!hasStaple && picks.length > 0) {
+          const gotStaple = pickMultipleFrom(
+            (x) =>
+              x.effCat === '主食' &&
+              !isStandaloneComboDish(x.dish.name) &&
+              !/拌饭|盖饭|炒饭|面|粉|包|油条/.test(x.dish.name),
+            '主食',
+            comboConfig.staple,
+            (x) => (/杂粮|糙米|紫米|燕麦/.test(x.dish.name) ? 20 : 0),
+          );
+          const gotSoup = pickMultipleFrom(
+            (x) => x.effCat === '汤粥' && !isPureCarbPorridge(x.dish.name),
+            '汤品',
+            comboConfig.soup,
+            (x) => (/豆腐|冬瓜|紫菜|蛋汤|蔬菜|罗宋/.test(x.dish.name) ? 15 : 0),
+          );
+
+          const requestedTotal = comboConfig.meat + comboConfig.veg + comboConfig.staple + comboConfig.soup;
+          const shortages: string[] = [];
+          if (gotMeat < comboConfig.meat) shortages.push(`荤菜${gotMeat}/${comboConfig.meat}`);
+          if (gotVeg < comboConfig.veg) shortages.push(`素菜${gotVeg}/${comboConfig.veg}`);
+          if (gotSoup < comboConfig.soup) shortages.push(`汤品${gotSoup}/${comboConfig.soup}`);
+          if (comboConfig.staple > 0 && gotStaple === 0) {
             extraNote = '菜单未单列主食时，建议配半碗至一拳头杂粮饭或米饭';
+          } else if (picks.length < requestedTotal && shortages.length > 0) {
+            extraNote = `该餐符合条件的菜品略少（${shortages.join('、')}），已尽量配齐`;
           }
         }
       }
