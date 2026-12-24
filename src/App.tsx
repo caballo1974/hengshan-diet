@@ -67,7 +67,7 @@ export function App() {
     try {
       const payload = await fetchSharedMenus();
       if (payload.menus.length === 0) {
-        return '仓库暂未发布本周有效菜单，请稍后再试';
+        return '仓库暂未发布本周有效菜单，请稍后再试或自行手动导入本周菜单';
       }
       const existing = db?.menus || [];
       let totalDishes = 0;
