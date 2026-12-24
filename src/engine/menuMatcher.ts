@@ -69,7 +69,7 @@ export function inferDishCategory(name: string): DishCategory {
     /肉|鸡|鸭|鹅|牛|羊|排骨|猪|鱼|虾|蟹|贝|蛤|蛎|鳗|鱿|墨鱼|章鱼|海参|干贝|鲍鱼|肝|肠|肚|肾|脑|血|毛血旺|牛蛙|田鸡|狮子头|腊|火腿|培根|丸|扣肉|东坡|肉糜|肉末|肉丝|肉片|五花|里脊|叉烧|蹄膀|蛋/;
 
   // 3. Explicit staple / standalone combo meals
-  if (/米饭|杂粮饭|糙米|紫米|面条|挂面|拌面|拉面|刀削面|泡面|土豆粉|馒头|花卷|刀切|菜包|肉包|大包|小笼包|生煎包|水煎包|叉烧包|豆沙包|黑洋酥包|菠萝包|牛角包|餐包|灌汤包|奶黄包|包子|饺子|馄饨|混沌|锅贴|炒饭|盖饭|拌饭|米粉|河粉|鸡蛋饼|油条|油饼|南瓜饼|烧饼|手抓饼|煎饼|吐司|面包|三明治|饭团|糯米糕|轻食套餐|套餐/.test(cleaned)) {
+  if (/米饭|杂粮饭|糙米|紫米|面条|挂面|拌面|拉面|刀削面|泡面|土豆粉|馒头|花卷|刀切|菜包|肉包|大包|小笼包|生煎包|水煎包|叉烧包|豆沙包|黑洋酥包|菠萝包|牛角包|餐包|灌汤包|奶黄包|包子|水饺|蒸饺|煎饺|饺子|馄饨|混沌|锅贴|炒饭|盖饭|拌饭|米粉|河粉|鸡蛋饼|油条|油饼|南瓜饼|烧饼|手抓饼|煎饼|吐司|面包|三明治|饭团|糯米糕|轻食套餐|套餐/.test(cleaned)) {
     return '主食';
   }
 
@@ -112,6 +112,36 @@ function isEggOrDairyProtein(name: string): boolean {
 
 function isCleanDrinkOrDairy(name: string): boolean {
   return /^(?:无糖)?豆浆$|^咸豆浆$|^牛奶$|^低脂牛奶$|^脱脂牛奶$|酸奶|美式咖啡/.test(name.trim());
+}
+
+function getSubGroupKey(name: string, effCat: DishCategory): string {
+  if (effCat === '荤菜') {
+    if (/鱼|鮰|鲈|黄鱼|带鱼|三文鱼|鳕|鲫|鲤|鳗|鱼柳|鱼片|鱼块/.test(name)) return 'meat:fish';
+    if (/虾|蟹|贝|蛤|蛎|鱿|墨鱼|章鱼|海参|干贝|鲍鱼|蟹柳/.test(name)) return 'meat:seafood';
+    if (/鸡|鸭|鹅|鸽|禽/.test(name)) return 'meat:poultry';
+    if (/牛|羊/.test(name)) return 'meat:beef_lamb';
+    if (/猪|排骨|五花|肉丝|肉片|肉末|肉糜|里脊|扣肉|狮子头|腊|火腿|培根|肠|蹄|大排/.test(name)) return 'meat:pork';
+    if (/蛋/.test(name)) return 'meat:egg';
+    return 'meat:other';
+  }
+  if (effCat === '素菜') {
+    if (/菠菜|油麦|生菜|青菜|白菜|小白菜|杭白菜|鸡毛菜|空心菜|芥蓝|菜心|太湖菜|菜苔|西兰花|芹菜|韭菜|蒜苔|时蔬|荠菜/.test(name)) return 'veg:leafy';
+    if (/豆腐|豆干|千张|腐竹|毛豆|素鸡|素鸭|黄豆|百叶/.test(name)) return 'veg:soy';
+    if (/香菇|平菇|杏鲍菇|金针菇|口蘑|木耳|银耳|菌|蘑菇/.test(name)) return 'veg:mushroom';
+    if (/冬瓜|黄瓜|丝瓜|苦瓜|南瓜|西葫芦|茄子|番茄|西红柿|彩椒|青椒/.test(name)) return 'veg:gourd';
+    if (/萝卜|土豆|藕|山药|芋头|胡萝卜|莴笋/.test(name)) return 'veg:root';
+    return 'veg:other';
+  }
+  return effCat;
+}
+
+function getSharedIngredientTokens(name: string): string[] {
+  const tokens = [
+    '冬瓜', '萝卜', '土豆', '番茄', '西红柿', '菠菜', '白菜', '豆腐', '鸡蛋',
+    '木耳', '香菇', '西兰花', '芹菜', '海带', '紫菜', '黄瓜', '茄子', '鱼', '虾',
+    '鸡', '鸭', '牛', '羊', '猪', '排骨',
+  ];
+  return tokens.filter((t) => name.includes(t));
 }
 
 function isPureCarbPorridge(name: string): boolean {
@@ -466,6 +496,8 @@ export function generateDailyMealPlans(
         .sort((a, b) => b.evaluation.score - a.evaluation.score);
 
       const picks: Array<{ dish: MenuDish; evaluation: DishEvaluation; role?: string }> = [];
+      const usedSubGroups = new Set<string>();
+      const usedIngredients = new Set<string>();
       const notPicked = (x: { dish: MenuDish }) => !picks.some((p) => p.dish.id === x.dish.id);
       const pickMultipleFrom = (
         predicate: (x: { dish: MenuDish; effCat: DishCategory; evaluation: DishEvaluation }) => boolean,
@@ -476,18 +508,39 @@ export function generateDailyMealPlans(
         if (count <= 0) return 0;
         let pickedCount = 0;
         for (let i = 0; i < count; i++) {
-          const pool = slotItems
-            .filter((x) => notPicked(x) && predicate(x))
-            .sort((a, b) => {
-              const pa = priority ? priority(a) : 0;
-              const pb = priority ? priority(b) : 0;
-              if (pa !== pb) return pb - pa;
-              return b.evaluation.score - a.evaluation.score;
-            });
-          if (pool.length === 0) break;
-          const windowSize = Math.min(Math.max(3, count + 1), pool.length);
-          const chosen = pool[(seedOffset + i) % windowSize];
+          const candidates = slotItems.filter((x) => notPicked(x) && predicate(x));
+          if (candidates.length === 0) break;
+
+          // Score diversity first: avoid repeating the same protein/veggie subtype or main ingredient
+          const scoreDiversity = (x: { dish: MenuDish; effCat: DishCategory }) => {
+            const sg = getSubGroupKey(x.dish.name, x.effCat);
+            let bonus = usedSubGroups.has(sg) ? -40 : 20;
+            const toks = getSharedIngredientTokens(x.dish.name);
+            const overlap = toks.filter((t) => usedIngredients.has(t)).length;
+            bonus -= overlap * 25;
+            return bonus;
+          };
+
+          const sorted = [...candidates].sort((a, b) => {
+            const da = scoreDiversity(a);
+            const db = scoreDiversity(b);
+            if (da !== db) return db - da;
+            const pa = priority ? priority(a) : 0;
+            const pb = priority ? priority(b) : 0;
+            if (pa !== pb) return pb - pa;
+            return b.evaluation.score - a.evaluation.score;
+          });
+
+          // Only rotate within candidates sharing the best diversity tier so we never break balance
+          const bestDiv = scoreDiversity(sorted[0]);
+          const topTier = sorted.filter((x) => scoreDiversity(x) >= bestDiv - 10);
+          const windowSize = Math.min(Math.max(3, count + 1), topTier.length);
+          const chosen = topTier[(seedOffset + i) % windowSize];
           picks.push({ dish: chosen.dish, evaluation: chosen.evaluation, role });
+          usedSubGroups.add(getSubGroupKey(chosen.dish.name, chosen.effCat));
+          for (const t of getSharedIngredientTokens(chosen.dish.name)) {
+            usedIngredients.add(t);
+          }
           pickedCount++;
         }
         return pickedCount;

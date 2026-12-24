@@ -224,6 +224,38 @@ describe('menuMatcher & family comparison', () => {
     expect(inferDishCategory('玉米')).toBe('主食');
     expect(inferDishCategory('蒜花鸭血豆腐')).toBe('荤菜');
     expect(inferDishCategory('牛蛙')).toBe('荤菜');
+    expect(inferDishCategory('鲅鱼水饺')).toBe('主食');
+  });
+
+  it('diversifies proteins and vegetables across multi-dish combos (avoids two fish dishes)', () => {
+    const parsed = parseMenuTextLocal(
+      `周一
+午餐：清蒸鲈鱼、茄汁鱼柳、蚝油牛肉、蒜蓉西兰花、油麦菜、葱油冬瓜、上汤冬瓜、鲅鱼水饺`,
+    );
+    const menu: WeeklyMenu = {
+      id: 'm-div',
+      title: '测试菜单',
+      weekLabel: '本周',
+      sourceType: 'text',
+      dishes: parsed.dishes,
+      createdAt: '2026-12-21T00:00:00Z',
+    };
+    const memberNoGoals = { ...selfMember, goals: [] };
+    const guidance = analyzeMemberHealth(memberNoGoals, []);
+    const plans = generateDailyMealPlans(menu, memberNoGoals, guidance, 0, {
+      meat: 2,
+      veg: 2,
+      staple: 0,
+      soup: 1,
+    });
+    const lunch = plans[0].meals.find((m) => m.meal === '午餐')!;
+    const meats = lunch.dishes.filter((d) => d.role === '荤菜').map((d) => d.dish.name);
+    const vegs = lunch.dishes.filter((d) => d.role === '素菜').map((d) => d.dish.name);
+    expect(meats).not.toContain('鲅鱼水饺');
+    const fishCount = meats.filter((n) => n.includes('鱼')).length;
+    expect(fishCount).toBe(1);
+    expect(meats).toContain('蚝油牛肉');
+    expect(vegs.length).toBe(2);
   });
 
   it('filters table header/price noise while preserving menu date range in title', () => {
