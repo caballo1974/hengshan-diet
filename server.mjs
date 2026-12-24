@@ -623,14 +623,17 @@ export function createHealthDietServerApp({
           const db = readDb();
           const text = String(body.text || '').trim();
           const imageDataUrls = Array.isArray(body.imageDataUrls) ? body.imageDataUrls.slice(0, 4) : [];
-          const systemPrompt = `你是餐饮菜单识别助手。请从食堂或餐厅周菜单文字/图片中识别出每天每餐的菜品，严格输出如下 JSON：
+          const systemPrompt = `你是餐饮菜单识别助手。食堂周菜单通常为多列二维表格（如 星期一~星期五 5 个竖列，每列包含「菜名 + 价格」，并分为 大荤/小荤/素菜/汤/特色菜/面浇 等分区）。
+请严格按竖列对应关系识别每道菜所属的星期，忽略「价格」表头字样，提取每道菜的价格数字，并保留标题中的完整日期区间（如 12月21日至12月25日）。严格输出如下 JSON：
 {
-  "title": "菜单名称，如 第X周食堂菜单",
+  "title": "包含餐次与完整日期区间的菜单标题，如 世纪餐厅一周菜单（午餐）（12月21日至12月25日）",
   "dishes": [
     {
       "day": "周一 | 周二 | 周三 | 周四 | 周五 | 周六 | 周日 | 通用",
       "meal": "早餐 | 午餐 | 晚餐 | 加餐",
       "name": "菜品名称",
+      "section": "大荤 | 小荤 | 素菜 | 汤 | 特色菜 | 面浇（无则空字符串）",
+      "price": 数字价格（无则省略）,
       "category": "主食 | 荤菜 | 素菜 | 汤粥 | 饮品小食",
       "ingredients": ["推测主要食材与做法关键词，如猪肉、油炸、高汤"]
     }

@@ -17,6 +17,7 @@ import {
 import { api, fileToBase64DataUrl, IS_PAGES_MODE } from '@/api/client';
 import { downloadSharedMenusJson } from '@/api/sharedMenu';
 import { detectDocumentKind, extractDocumentText } from '@/engine/documentExtractor';
+import { parseMenuPdfTable } from '@/engine/menuPdfParser';
 import {
   compareMenuAcrossMembers,
   evaluateDishForMember,
@@ -126,13 +127,28 @@ export function WeeklyMenuView({
     if (!file) return;
     setErrorMsg('');
     try {
+      const cleanName = file.name.replace(/\.[^.]+$/, '').trim();
+      const kind = detectDocumentKind(file);
+
+      // Prefer coordinate-based multi-column table parser for weekly canteen PDFs
+      if (kind === 'pdf') {
+        const buf = await file.arrayBuffer();
+        const tableParsed = await parseMenuPdfTable(buf, cleanName || menuTitle);
+        if (tableParsed && tableParsed.dishes.length > 0) {
+          setMenuTitle(tableParsed.title);
+          setDetectedWeekLabel(tableParsed.weekLabel || '');
+          setDraftDishes(tableParsed.dishes);
+          setRawText('');
+          return;
+        }
+      }
+
       const extracted = await extractDocumentText(file);
       if (extracted.isScannedPdf) {
         setErrorMsg(extracted.warning || '未检测到可选中文字，请上传图片并使用 AI 识别或粘贴文字。');
         return;
       }
       setRawText(extracted.text);
-      const cleanName = file.name.replace(/\.[^.]+$/, '').trim();
       const nextTitle = cleanName || menuTitle;
       const parsed = parseMenuTextLocal(extracted.text, nextTitle);
       setMenuTitle(parsed.title);
@@ -194,6 +210,8 @@ export function WeeklyMenuView({
           day?: string;
           meal?: string;
           name?: string;
+          section?: string;
+          price?: number | string;
           category?: string;
           ingredients?: string[];
         }>;
@@ -208,12 +226,17 @@ export function WeeklyMenuView({
             ? d.category
             : inferDishCategory(name)) as DishCategory;
           const ingredients = Array.isArray(d.ingredients) ? d.ingredients.map(String) : [];
+          const priceNum = Number(d.price);
+          const price = Number.isFinite(priceNum) && priceNum > 0 && priceNum < 200 ? priceNum : undefined;
+          const section = String(d.section || '').trim() || undefined;
           return {
             id: `ai-dish-${Date.now()}-${idx}`,
             day,
             meal,
             name,
             category,
+            section,
+            price,
             ingredients,
             tags: inferDishTags(name, ingredients),
           };
@@ -528,8 +551,11 @@ export function WeeklyMenuView({
                     >
                       <div className="min-w-0 flex-1">
                         <span className="font-medium text-ink">{d.name}</span>
+                        {d.price !== undefined && (
+                          <span className="ml-1.5 font-mono text-ink-secondary tabular-nums">¥{d.price}</span>
+                        )}
                         <span className="ml-2 text-ink-muted">
-                          {d.day} · {d.meal}
+                          {d.day} · {d.meal}{d.section ? ` · ${d.section}` : ''}
                         </span>
                       </div>
                       <select
@@ -755,8 +781,13 @@ export function WeeklyMenuView({
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-semibold text-ink">{dish.name}</span>
+                          {dish.price !== undefined && (
+                            <span className="font-mono text-xs text-ink-secondary tabular-nums">
+                              ¥{dish.price}
+                            </span>
+                          )}
                           <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-muted">
-                            {dish.day} · {dish.meal}
+                            {dish.day} · {dish.meal}{dish.section ? ` · ${dish.section}` : ''}
                           </span>
                           <select
                             aria-label={`修改 ${dish.name} 分类`}

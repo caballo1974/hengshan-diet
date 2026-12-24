@@ -25,6 +25,8 @@ export function buildSharedMenusPayload(menus: WeeklyMenu[]): SharedMenusPayload
       name: d.name,
       category: d.category,
       manualCategory: d.manualCategory,
+      section: d.section,
+      price: d.price,
       ingredients: d.ingredients || [],
       tags: d.tags || [],
     })),

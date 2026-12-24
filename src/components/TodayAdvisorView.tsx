@@ -425,7 +425,14 @@ export function TodayAdvisorView({
                     )}
                   </div>
                   <span className="font-mono text-xs text-ink-muted tabular-nums">
-                    {mealPick.dishes.length} 道推荐
+                    {(() => {
+                      const totalPrice = mealPick.dishes.reduce(
+                        (sum, x) => sum + (x.dish.price ?? 0),
+                        0,
+                      );
+                      const hasPrice = mealPick.dishes.some((x) => x.dish.price !== undefined);
+                      return `${mealPick.dishes.length} 道推荐${hasPrice ? ` · 约 ¥${Number(totalPrice.toFixed(1))}` : ''}`;
+                    })()}
                   </span>
                 </div>
                 {mealPick.dishes.length === 0 ? (
@@ -448,6 +455,11 @@ export function TodayAdvisorView({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-sm font-medium text-ink">{dish.name}</span>
+                              {dish.price !== undefined && (
+                                <span className="ml-1.5 font-mono text-xs text-ink-secondary tabular-nums">
+                                  ¥{dish.price}
+                                </span>
+                              )}
                               {role && (
                                 <span className="ml-1.5 inline-block rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-secondary">
                                   {role}

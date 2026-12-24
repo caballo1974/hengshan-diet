@@ -163,6 +163,8 @@ export interface MenuDish {
   name: string;
   category: DishCategory;
   manualCategory?: boolean;
+  section?: string;
+  price?: number;
   ingredients: string[];
   tags: string[];
 }
