@@ -9,6 +9,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { api } from '@/api/client';
+import { fetchSharedMenus } from '@/api/sharedMenu';
 import { HealthReportsView } from '@/components/HealthReportsView';
 import { IosInstallBanner } from '@/components/IosInstallBanner';
 import { SettingsView } from '@/components/SettingsView';
@@ -57,8 +58,36 @@ export function App() {
   });
   const [loading, setLoading] = useState(true);
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [syncingMenus, setSyncingMenus] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [prunedNotice, setPrunedNotice] = useState('');
+
+  const handleSyncSharedMenus = async (): Promise<string> => {
+    setSyncingMenus(true);
+    try {
+      const payload = await fetchSharedMenus();
+      if (payload.menus.length === 0) {
+        return '仓库暂未发布本周有效菜单，请稍后再试';
+      }
+      const existing = db?.menus || [];
+      let totalDishes = 0;
+      let latestDb = db;
+      for (const incoming of payload.menus) {
+        // Deduplicate by shared ID or exact title so tapping twice updates instead of duplicating
+        const matched = existing.find((m) => m.id === incoming.id || m.title === incoming.title);
+        const res = await api.saveMenu({
+          ...incoming,
+          id: matched ? matched.id : incoming.id,
+        });
+        latestDb = res.db;
+        totalDishes += incoming.dishes.length;
+      }
+      if (latestDb) setDb(latestDb);
+      return `已同步 ${payload.menus.length} 份共享菜单（共 ${totalDishes} 道菜）`;
+    } finally {
+      setSyncingMenus(false);
+    }
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -294,6 +323,8 @@ export function App() {
             onNavigate={setTab}
             onLoadDemo={handleLoadDemo}
             loadingDemo={loadingDemo}
+            onSyncSharedMenus={handleSyncSharedMenus}
+            syncingMenus={syncingMenus}
           />
         )}
 
@@ -305,6 +336,8 @@ export function App() {
             guidance={guidance}
             menus={db.menus}
             aiConfig={db.aiConfig}
+            onSyncSharedMenus={handleSyncSharedMenus}
+            syncingMenus={syncingMenus}
             onSaveMenu={async (menu) => {
               const res = await api.saveMenu(menu);
               setDb(res.db);

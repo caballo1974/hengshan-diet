@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ChefHat,
+  CloudDownload,
   FileText,
   RefreshCw,
   ShieldAlert,
@@ -69,6 +70,8 @@ interface TodayAdvisorViewProps {
   onNavigate: (tab: 'today' | 'menu' | 'reports' | 'settings') => void;
   onLoadDemo: () => Promise<void>;
   loadingDemo: boolean;
+  onSyncSharedMenus: () => Promise<string>;
+  syncingMenus: boolean;
 }
 
 const WEEKDAY_ORDER: WeekdayLabel[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日', '通用'];
@@ -114,11 +117,14 @@ export function TodayAdvisorView({
   onNavigate,
   onLoadDemo,
   loadingDemo,
+  onSyncSharedMenus,
+  syncingMenus,
 }: TodayAdvisorViewProps) {
   const [seedOffset, setSeedOffset] = useState(0);
   const [selectedDay, setSelectedDay] = useState<WeekdayLabel>(getTodayWeekdayLabel);
   const [comboConfig, setComboConfig] = useState<MealComboConfig>(loadSavedCombo);
   const [showComboEditor, setShowComboEditor] = useState(false);
+  const [syncNotice, setSyncNotice] = useState('');
 
   const updateCombo = (next: MealComboConfig) => {
     setComboConfig(next);
@@ -360,16 +366,35 @@ export function TodayAdvisorView({
         {!mergedMenu || !activePlan ? (
           <div className="mt-4 rounded-lg border border-dashed border-border-strong bg-surface-subtle p-6 text-center">
             <p className="text-sm text-ink-secondary">
-              导入微信群菜单截图或粘贴本周食堂菜谱文本后，系统会自动为{member.name}挑出早/中/晚优选搭配。
+              可直接在线获取已发布的本周共享菜单，或自行导入菜单截图/Excel/文字。
             </p>
-            <button
-              type="button"
-              onClick={() => onNavigate('menu')}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-canvas"
-            >
-              前往导入本周菜单
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                disabled={syncingMenus}
+                onClick={async () => {
+                  try {
+                    const msg = await onSyncSharedMenus();
+                    setSyncNotice(msg);
+                  } catch (err) {
+                    setSyncNotice(err instanceof Error ? err.message : '获取失败');
+                  }
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+              >
+                <CloudDownload className="h-4 w-4" aria-hidden="true" />
+                {syncingMenus ? '正在获取...' : '在线获取本周菜单'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('menu')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-canvas"
+              >
+                前往手动导入
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            {syncNotice && <p className="mt-2.5 text-xs text-ink-secondary">{syncNotice}</p>}
           </div>
         ) : (
           <>

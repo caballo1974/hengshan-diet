@@ -4,6 +4,8 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CloudDownload,
+  Download,
   FileSpreadsheet,
   Plus,
   Sparkles,
@@ -12,7 +14,8 @@ import {
   Users,
   Wand2,
 } from 'lucide-react';
-import { api, fileToBase64DataUrl } from '@/api/client';
+import { api, fileToBase64DataUrl, IS_PAGES_MODE } from '@/api/client';
+import { downloadSharedMenusJson } from '@/api/sharedMenu';
 import { detectDocumentKind, extractDocumentText } from '@/engine/documentExtractor';
 import {
   compareMenuAcrossMembers,
@@ -43,6 +46,8 @@ interface WeeklyMenuViewProps {
   guidance: DietaryGuidance;
   menus: WeeklyMenu[];
   aiConfig: AiConfigView;
+  onSyncSharedMenus: () => Promise<string>;
+  syncingMenus: boolean;
   onSaveMenu: (menu: Partial<WeeklyMenu>) => Promise<WeeklyMenu>;
   onDeleteMenu: (id: string) => Promise<void>;
 }
@@ -68,9 +73,12 @@ export function WeeklyMenuView({
   guidance,
   menus,
   aiConfig,
+  onSyncSharedMenus,
+  syncingMenus,
   onSaveMenu,
   onDeleteMenu,
 }: WeeklyMenuViewProps) {
+  const [syncNotice, setSyncNotice] = useState('');
   const [showImporter, setShowImporter] = useState(menus.length === 0);
   const [menuTitle, setMenuTitle] = useState('本周食堂菜单');
   const [rawText, setRawText] = useState('');
@@ -314,15 +322,41 @@ export function WeeklyMenuView({
             当前评估对象：<span className="font-medium text-ink">{member.name}</span>（支持微信截图拍照或文字粘贴）
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowImporter((v) => !v)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          {showImporter ? '收起导入面板' : '导入本周菜单'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingMenus}
+            onClick={async () => {
+              setSyncNotice('');
+              try {
+                const msg = await onSyncSharedMenus();
+                setSyncNotice(msg);
+                setShowImporter(false);
+              } catch (err) {
+                setSyncNotice(err instanceof Error ? err.message : '获取失败');
+              }
+            }}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:bg-surface-subtle disabled:opacity-60"
+          >
+            <CloudDownload className="h-4 w-4 text-domain" aria-hidden="true" />
+            {syncingMenus ? '获取中...' : '在线获取本周菜单'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImporter((v) => !v)}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {showImporter ? '收起导入面板' : '导入本周菜单'}
+          </button>
+        </div>
       </div>
+
+      {syncNotice && (
+        <div className="rounded-lg border border-border-hairline bg-surface-subtle px-3.5 py-2 text-xs text-ink-secondary">
+          {syncNotice}
+        </div>
+      )}
 
       {/* Importer Panel */}
       {showImporter && (
@@ -563,6 +597,16 @@ export function WeeklyMenuView({
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   删除菜单
+                </button>
+              )}
+              {!IS_PAGES_MODE && menus.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => downloadSharedMenusJson(menus)}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-border-strong bg-surface-subtle px-2.5 text-xs font-medium text-domain hover:bg-border-hairline/40"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  导出 latest.json
                 </button>
               )}
             </div>
