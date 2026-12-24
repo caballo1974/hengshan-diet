@@ -225,6 +225,7 @@ describe('menuMatcher & family comparison', () => {
     expect(inferDishCategory('蒜花鸭血豆腐')).toBe('荤菜');
     expect(inferDishCategory('牛蛙')).toBe('荤菜');
     expect(inferDishCategory('鲅鱼水饺')).toBe('主食');
+    expect(inferDishCategory('奥尔良烤全腿')).toBe('荤菜');
   });
 
   it('diversifies proteins and vegetables across multi-dish combos (avoids two fish dishes)', () => {
